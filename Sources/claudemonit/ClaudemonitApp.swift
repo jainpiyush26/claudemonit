@@ -14,7 +14,7 @@ struct ClaudemonitApp: App {
     MenuBarExtra {
       UsagePanel(model: model)
     } label: {
-      Image(nsImage: Mascot.menuBarIcon(usage: model.menuBarUsage))
+      Image(nsImage: Mascot.menuBarIcon())
     }
     .menuBarExtraStyle(.window)
   }

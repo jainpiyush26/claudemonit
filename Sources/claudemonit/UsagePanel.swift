@@ -15,7 +15,11 @@ struct UsagePanel: View {
   @State private var startsAtLogin = SMAppService.mainApp.status == .enabled
   @State private var loginError: String?
 
+  @State var showsAdvanced = false
+
   private let width: CGFloat = 320
+  /// Room to the right of the scrolling text for the scroll bar.
+  private let gutter: CGFloat = 14
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -43,8 +47,11 @@ struct UsagePanel: View {
           }
         }
         .frame(width: width, alignment: .leading)
+        .padding(.trailing, gutter)
       }
-      .frame(height: 480)
+      .frame(width: width + gutter, height: 480)
+      // Puts the scroll bar in the panel's margin, so the text stays aligned.
+      .padding(.trailing, -gutter)
 
       Divider()
       footer.frame(width: width)
@@ -135,7 +142,7 @@ struct UsagePanel: View {
   }
 
   private var footer: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: 10) {
       Toggle("Keep limits on screen", isOn: $model.isPinned)
       // Login items only work from the installed app, not `swift run`.
       Toggle("Start at login", isOn: Binding(get: { startsAtLogin }, set: setStartsAtLogin))
@@ -143,8 +150,8 @@ struct UsagePanel: View {
       if let loginError {
         Text(loginError).font(style.font(.caption1)).foregroundStyle(.red)
       }
-      DisclosureGroup("Advanced options") {
-        VStack(alignment: .leading, spacing: 6) {
+      DisclosureGroup("Advanced options", isExpanded: $showsAdvanced) {
+        VStack(alignment: .leading, spacing: 14) {
           Picker("Font", selection: $model.fontStyle) {
             ForEach(FontStyle.allCases, id: \.self) { Text($0.rawValue) }
           }
@@ -157,7 +164,9 @@ struct UsagePanel: View {
           }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 4)
+        .padding(.top, 12)
+        .padding(.leading, 16)
+        .padding(.bottom, 6)
       }
       HStack {
         if let updated = model.updated {
