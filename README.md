@@ -4,6 +4,17 @@ A macOS menu bar app that shows your Claude Code usage: tokens, estimated cost a
 
 It works from files on your Mac. It makes no network requests and has no third-party dependencies.
 
+<p>
+  <img src="docs/images/usage.png" width="300" alt="Usage tab: plan limits, then tokens for today">
+  <img src="docs/images/cost.png" width="300" alt="Cost and session tab: estimated cost and the latest session">
+</p>
+
+The floating window, which stays above other apps:
+
+<img src="docs/images/floating.png" width="244" alt="Floating window with the plan limits">
+
+The screenshots use made-up data.
+
 ## What you need
 
 - macOS 14 or later
