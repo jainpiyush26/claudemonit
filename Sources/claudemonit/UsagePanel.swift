@@ -67,6 +67,7 @@ struct UsagePanel: View {
     .frame(height: 640)
     .padding()
     .appFont(style)
+    .windowTransparency(model.transparency)
   }
 
   private var style: FontStyle { model.fontStyle }
@@ -191,6 +192,14 @@ struct UsagePanel: View {
             ForEach(FontStyle.allCases, id: \.self) { Text($0.rawValue) }
           }
           .pickerStyle(.segmented)
+          HStack {
+            Text("Transparency")
+            Slider(value: $model.transparency, in: 0...UsageModel.maxTransparency)
+              .accessibilityLabel("Transparency")
+            Text(model.transparency.formatted(.percent.precision(.fractionLength(0))))
+              .monospacedDigit()
+              .frame(width: 44, alignment: .trailing)
+          }
           Button(model.isRebuilding ? "Rebuilding…" : "Rebuild & relaunch") { model.rebuild() }
             .disabled(model.source == nil || model.isRebuilding)
             .help("Build the latest code, reinstall and reopen. Needs the installed app.")

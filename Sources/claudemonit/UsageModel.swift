@@ -23,6 +23,14 @@ final class UsageModel {
     didSet { UserDefaults.standard.set(fontStyle.rawValue, forKey: "fontStyle") }
   }
 
+  /// How see-through the panel and the floating window are, from 0 (solid) to `maxTransparency`.
+  var transparency = min(UserDefaults.standard.double(forKey: "transparency"), maxTransparency) {
+    didSet { UserDefaults.standard.set(transparency, forKey: "transparency") }
+  }
+
+  /// Keeps the windows visible enough to find the slider again.
+  static let maxTransparency = 0.6
+
   private(set) var isRebuilding = false
   private(set) var rebuildError: String?
 

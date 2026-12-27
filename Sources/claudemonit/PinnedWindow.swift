@@ -25,8 +25,28 @@ final class PinnedWindow: NSObject, NSWindowDelegate {
     // Remembers where the window was dragged to.
     if !panel.setFrameUsingName("pinned") { panel.center() }
     panel.setFrameAutosaveName("pinned")
+    // This window can't be minimized or zoomed, so drop those greyed-out buttons.
+    panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
+    panel.standardWindowButton(.zoomButton)?.isHidden = true
+    // The close button only shows while the pointer is over the window. The tracking area
+    // is on the frame view, so that it covers the title bar holding the button.
+    panel.standardWindowButton(.closeButton)?.isHidden = true
+    if let frameView = panel.contentView?.superview {
+      frameView.addTrackingArea(
+        NSTrackingArea(
+          rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+          owner: self))
+    }
     panel.orderFrontRegardless()
     self.panel = panel
+  }
+
+  @objc func mouseEntered(with event: NSEvent) {
+    panel?.standardWindowButton(.closeButton)?.isHidden = false
+  }
+
+  @objc func mouseExited(with event: NSEvent) {
+    panel?.standardWindowButton(.closeButton)?.isHidden = true
   }
 
   func hide() {
@@ -44,5 +64,6 @@ private struct PinnedLimits: View {
 
   var body: some View {
     LimitList(model: model, width: 220).padding(12).appFont(model.fontStyle)
+      .windowTransparency(model.transparency)
   }
 }
