@@ -29,33 +29,42 @@ struct UsagePanel: View {
       .pickerStyle(.segmented)
       .labelsHidden()
 
-      ScrollView {
-        VStack(alignment: .leading, spacing: 12) {
-          let summary = Summary(model.data.requests, period: period, now: .now)
-          switch tab {
-          case .usage:
-            LimitList(model: model, width: width)
-            Divider()
-            periodPicker
-            tokens(summary.total)
-            breakdown("By model", summary.models)
-            breakdown("By project", summary.projects)
-          case .cost:
-            periodPicker
-            cost(summary.total)
-            session
+      ZStack {
+        ScrollView {
+          VStack(alignment: .leading, spacing: 12) {
+            let summary = Summary(model.data.requests, period: period, now: .now)
+            switch tab {
+            case .usage:
+              LimitList(model: model, width: width)
+              Divider()
+              periodPicker
+              tokens(summary.total)
+              breakdown("By model", summary.models)
+              breakdown("By project", summary.projects)
+            case .cost:
+              periodPicker
+              cost(summary.total)
+              session
+            }
           }
+          .frame(width: width, alignment: .leading)
+          .padding(.trailing, gutter)
         }
-        .frame(width: width, alignment: .leading)
-        .padding(.trailing, gutter)
+        .frame(width: width + gutter)
+        // Puts the scroll bar in the panel's margin, so the text stays aligned.
+        .padding(.trailing, -gutter)
+        // A new identity per tab fades it in, scrolled to the top.
+        .id(tab)
+        .transition(.opacity)
       }
-      .frame(width: width + gutter, height: 480)
-      // Puts the scroll bar in the panel's margin, so the text stays aligned.
-      .padding(.trailing, -gutter)
+      .animation(.easeInOut(duration: 0.2), value: tab)
 
       Divider()
       footer.frame(width: width)
     }
+    // A fixed height: the menu bar window moves away from the bar if it resizes,
+    // so opening the advanced options shrinks the scrolling area instead.
+    .frame(height: 640)
     .padding()
     .appFont(style)
   }
@@ -148,7 +157,35 @@ struct UsagePanel: View {
       if let loginError {
         Text(loginError).font(style.font(.caption1)).foregroundStyle(.red)
       }
-      DisclosureGroup("Advanced options", isExpanded: $showsAdvanced) {
+      advanced
+      HStack {
+        if let updated = model.updated {
+          Text("Updated \(updated.formatted(date: .omitted, time: .shortened))")
+            .font(style.font(.caption1)).foregroundStyle(.secondary)
+        }
+        Spacer()
+        Button("Refresh") { Task { await model.refresh() } }
+        Button("Quit") { NSApplication.shared.terminate(nil) }
+      }
+    }
+  }
+
+  private var advanced: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Button {
+        withAnimation(.smooth(duration: 0.3)) { showsAdvanced.toggle() }
+      } label: {
+        HStack(spacing: 6) {
+          Image(systemName: "chevron.right")
+            .rotationEffect(.degrees(showsAdvanced ? 90 : 0))
+          Text("Advanced options")
+          Spacer()
+        }
+        .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+
+      if showsAdvanced {
         VStack(alignment: .leading, spacing: 14) {
           Picker("Font", selection: $model.fontStyle) {
             ForEach(FontStyle.allCases, id: \.self) { Text($0.rawValue) }
@@ -165,15 +202,7 @@ struct UsagePanel: View {
         .padding(.top, 12)
         .padding(.leading, 16)
         .padding(.bottom, 6)
-      }
-      HStack {
-        if let updated = model.updated {
-          Text("Updated \(updated.formatted(date: .omitted, time: .shortened))")
-            .font(style.font(.caption1)).foregroundStyle(.secondary)
-        }
-        Spacer()
-        Button("Refresh") { Task { await model.refresh() } }
-        Button("Quit") { NSApplication.shared.terminate(nil) }
+        .transition(.opacity)
       }
     }
   }
