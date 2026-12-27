@@ -8,20 +8,19 @@ A macOS menu bar app that monitors Claude Code usage (tokens, cost and limits) f
 - Swift Testing for tests, `swift format` for lint and format
 
 ## Toolchain
-Xcode is required. With only the Command Line Tools (the state at project setup, 2026-12-27):
-- `import Testing` fails with "no such module"
-- SwiftUI macros such as `@State` fail to compile (missing `SwiftUIMacros` plugin)
-- `swift build` fails with "Unknown error parsing property list"
-
-After installing Xcode: `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`
+Full Xcode is required, with its license accepted (`sudo xcodebuild -license`). Command Line Tools alone cannot run the tests.
 
 ## Commands
-No `Package.swift` exists yet. Once it does:
 - Build: `swift build`
 - Run: `swift run`
 - Test: `swift test`
 - Lint: `swift format lint --strict -r Sources Tests`
 - Format: `swift format --in-place -r Sources Tests`
+
+## Layout
+- `Sources/claudemonit/`: menu bar app and mascot drawing
+- `Sources/ClaudemonitCore/`: usage logic, no UI
+- `Tests/ClaudemonitCoreTests/`: tests for the core
 
 ## Data
 - Claude Code session logs are under `~/.claude/projects/`.

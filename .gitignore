@@ -10,3 +10,20 @@ xcuserdata/
 # Secrets
 .env
 .env.*
+
+# Build and packaging output
+*.app
+*.dSYM/
+*.dmg
+
+# Third-party mascot artwork, kept local
+/Artwork/
+
+# Session logs contain private conversations (synthetic test fixtures are allowed)
+*.jsonl
+!Tests/**/Fixtures/*.jsonl
+
+# Local Claude Code settings
+.claude/settings.local.json
+CLAUDE.local.md
+/clawd-*.svg
