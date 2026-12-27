@@ -141,7 +141,7 @@ struct UsagePanel: View {
 
   private var footer: some View {
     VStack(alignment: .leading, spacing: 10) {
-      Toggle("Keep limits on screen", isOn: $model.isPinned)
+      Toggle("Show limits on screen", isOn: $model.isPinned)
       // Login items only work from the installed app, not `swift run`.
       Toggle("Start at login", isOn: Binding(get: { startsAtLogin }, set: setStartsAtLogin))
         .disabled(Bundle.main.bundleIdentifier == nil)
