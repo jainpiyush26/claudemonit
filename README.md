@@ -1,0 +1,67 @@
+# claudemonit
+
+A macOS menu bar app that shows your Claude Code usage: tokens, estimated cost and plan limits.
+
+It works from files on your Mac. It makes no network requests and has no third-party dependencies.
+
+## What you need
+
+- macOS 14 or later
+- [Claude Code](https://claude.com/claude-code), used at least once on this Mac
+
+## Install
+
+You need full Xcode (the Command Line Tools alone cannot run the tests). Open Xcode once, or accept its license with `sudo xcodebuild -license`.
+
+```sh
+git clone https://github.com/jainpiyush26/claudemonit.git
+cd claudemonit
+scripts/install.sh
+```
+
+The script:
+
+1. builds the app and installs it to `~/Applications/claudemonit.app` (use `APP_DIR=/Applications scripts/install.sh` to install it elsewhere)
+2. copies the status line hook to `~/Library/Application Support/claudemonit/`
+3. adds a `statusLine` entry to `~/.claude/settings.json`, after backing the file up. If you already have a status line, it is left alone and the script tells you what to do
+4. opens the app
+
+The app is ad-hoc signed, which is enough to run on the Mac that built it.
+
+Keep the cloned folder if you want to use **Advanced options → Rebuild & relaunch**, which rebuilds from it. To update, run `git pull` and then `scripts/install.sh`.
+
+## Using it
+
+Click the icon in the menu bar.
+
+- **Usage:** plan limits, and tokens by model and project
+- **Cost & session:** estimated cost and the latest session
+- **Show limits on screen:** a floating window with the plan limits
+- **Start at login**
+- **Advanced options:** font, transparency and rebuild
+
+Limits and session details appear after your next message in Claude Code. Plan limits are only reported for Claude subscriptions.
+
+Costs are estimates at API list prices, not your subscription bill. The prices are built into the app, so they can go out of date.
+
+### Your own mascot
+
+To replace the built-in owl, save a PNG with a transparent background as `~/Library/Application Support/claudemonit/mascot.png`, then reopen the app. Run the installer again to update the app icon too.
+
+## Privacy
+
+The app reads the session logs under `~/.claude/projects/` and the hook's files. The hook saves the session information Claude Code gives it (including the project folder path) to `~/Library/Application Support/claudemonit/`. Nothing leaves your Mac.
+
+## Uninstall
+
+1. Turn off **Start at login**, then quit the app.
+2. Delete `claudemonit.app` and `~/Library/Application Support/claudemonit/`.
+3. Remove the `statusLine` entry from `~/.claude/settings.json`.
+
+## Development
+
+```sh
+swift build
+swift test
+swift format lint --strict -r Sources Tests
+```
