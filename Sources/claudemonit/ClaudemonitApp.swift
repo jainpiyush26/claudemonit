@@ -3,8 +3,7 @@ import SwiftUI
 
 @main
 struct ClaudemonitApp: App {
-  // Placeholder until log reading and usage limits are implemented.
-  private let usage = 0.0
+  @State private var model = UsageModel()
 
   init() {
     // Run as a menu bar app, with no Dock icon.
@@ -13,15 +12,9 @@ struct ClaudemonitApp: App {
 
   var body: some Scene {
     MenuBarExtra {
-      VStack(alignment: .leading, spacing: 8) {
-        Text("Claude Code usage").font(.headline)
-        Image(nsImage: Mascot.progressBar(usage: usage))
-        Text("No usage data yet").foregroundStyle(.secondary)
-        Button("Quit") { NSApplication.shared.terminate(nil) }
-      }
-      .padding()
+      UsagePanel(model: model)
     } label: {
-      Image(nsImage: Mascot.menuBarIcon(usage: usage))
+      Image(nsImage: Mascot.menuBarIcon(usage: model.menuBarUsage))
     }
     .menuBarExtraStyle(.window)
   }

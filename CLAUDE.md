@@ -20,16 +20,19 @@ Full Xcode is required, with its license accepted (`sudo xcodebuild -license`). 
 ## Layout
 - `Sources/claudemonit/`: menu bar app and mascot drawing
 - `Sources/ClaudemonitCore/`: usage logic, no UI
+- `scripts/`: status line hook
 - `Tests/ClaudemonitCoreTests/`: tests for the core
 
 ## Data
-- Claude Code session logs are under `~/.claude/projects/`.
+- Claude Code session logs are under `~/.claude/projects/`: tokens, and limits from `/usage` runs.
+- `scripts/statusline.sh` is the status line hook. It saves `session.json` and `limits.json` to `~/Library/Application Support/claudemonit/`. Its installed copy lives there too, so copy it again after changing it.
+- Model prices are hardcoded in `Sources/ClaudemonitCore/Pricing.swift`; take updates from the official pricing page.
 
 ## Conventions
 - Add tests for log parsing and usage/cost calculation.
 - Use synthetic log data in test fixtures.
 
 ## Do not
-- Do not modify or delete anything under `~/.claude/`; read only.
+- Do not modify or delete anything under `~/.claude/`; read only. The one approved exception is the `statusLine` entry in `~/.claude/settings.json`.
 - Do not commit real session logs, which contain private conversation content.
 - Do not add third-party dependencies without asking.

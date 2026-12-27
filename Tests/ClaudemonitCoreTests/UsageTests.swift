@@ -1,0 +1,84 @@
+import Foundation
+import Testing
+
+@testable import ClaudemonitCore
+
+private let requestLine = """
+  {"timestamp":"2026-01-02T03:04:05.000Z","requestId":"r1","cwd":"/tmp/demo","sessionId":"s1",\
+  "message":{"id":"m1","model":"claude-sonnet-5-6","usage":{"input_tokens":1000000,\
+  "output_tokens":OUTPUT,"cache_creation_input_tokens":2000000,"cache_read_input_tokens":1000000,\
+  "cache_creation":{"ephemeral_1h_input_tokens":1000000}}}}
+  """
+
+private func line(output: Int) -> String {
+  requestLine.replacingOccurrences(of: "OUTPUT", with: String(output))
+}
+
+private func temporaryFolder() throws -> URL {
+  let url = URL.temporaryDirectory.appending(path: UUID().uuidString)
+  try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+  return url
+}
+
+@Test func countsARepeatedRequestOnce() async throws {
+  let folder = try temporaryFolder()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let log = [line(output: 5), line(output: 1_000_000), "not json"].joined(separator: "\n")
+  try Data(log.utf8).write(to: folder.appending(path: "a.jsonl"))
+  try Data(line(output: 5).utf8).write(to: folder.appending(path: "b.jsonl"))
+
+  let data = await UsageStore(logs: folder, support: folder).load()
+
+  #expect(data.requests.count == 1)
+  #expect(data.requests.first?.tokens.output == 1_000_000)
+  #expect(data.requests.first?.project == "demo")
+}
+
+@Test func pricesEachKindOfToken() throws {
+  let request = try #require(LogParser.parse(Data(line(output: 1_000_000).utf8)).requests.first)
+  // Input 2 + 5m write 2.5 + 1h write 4 + read 0.1 + output 10.
+  let cost = try #require(Pricing.cost(of: request))
+  #expect(abs(cost - 18.6) < 0.000_001)
+}
+
+@Test func leavesUnknownModelsUnpriced() {
+  let request = Request(id: "a", date: .now, model: "claude-unknown", tokens: TokenUsage(input: 5))
+  #expect(Pricing.cost(of: request) == nil)
+  #expect(Totals([request]).unpriced == 1)
+}
+
+@Test func readsLimitsFromStatusLine() throws {
+  let json = """
+    {"rate_limits":{"five_hour":{"used_percentage":23.5,"resets_at":2000000000}},
+     "context_window":{"used_percentage":8,"context_window_size":200000}}
+    """
+  let snapshot = try #require(StatusSnapshot(data: Data(json.utf8), observed: .now))
+  #expect(snapshot.limits.first?.id == "five_hour")
+  #expect(snapshot.limits.first?.percent == 23.5)
+  #expect(snapshot.contextPercent == 8)
+}
+
+@Test func readsLimitsFromUsageReportAndKeepsTheNewest() {
+  let log = """
+    {"timestamp":"2026-01-02T03:04:05.000Z","usageReport":{"rate_limits":{"limits":[\
+    {"kind":"session","percent":4,"resets_at":"2026-01-02T08:00:00+00:00","scope":null}]}}}
+    """
+  let old = LogParser.parse(Data(log.utf8)).limits
+  #expect(old.map(\.id) == ["five_hour"])
+  #expect(old.first?.resets != nil)
+
+  let new = Limit(id: "five_hour", percent: 50, resets: nil, observed: .now)
+  #expect(Limit.latest([new] + old) == [new])
+  #expect(old.first?.hasReset(at: .now) == true)
+}
+
+@Test func filtersByPeriod() {
+  let now = Date(timeIntervalSince1970: 1_000_000_000)
+  let requests = [0.0, 3, 20, 90].map { days in
+    Request(
+      id: "\(days)", date: now - days * 86_400, model: "claude-sonnet-5-6",
+      tokens: TokenUsage(input: 1))
+  }
+  let counts = Period.allCases.map { Summary(requests, period: $0, now: now).total.requests }
+  #expect(counts == [1, 2, 3, 4])
+}
