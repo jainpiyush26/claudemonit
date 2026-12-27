@@ -102,12 +102,10 @@ struct UsagePanel: View {
     -> some View
   {
     if !list.isEmpty {
-      let all = max(list.reduce(0) { $0 + $1.totals.tokens.total }, 1)
       section(title) {
         ForEach(list) { group in
           VStack(alignment: .leading, spacing: 3) {
             StatRow(group.id, money(group.totals.cost))
-            ProgressView(value: Double(group.totals.tokens.total) / Double(all))
             Text(
               "\(count(group.totals.tokens.total)) tokens · \(group.totals.requests) requests"
             )

@@ -14,18 +14,27 @@ settings="$HOME/.claude/settings.json"
 swift build -c release
 binary="$(swift build -c release --show-bin-path)/claudemonit"
 
-pkill -x claudemonit || true
+# -a: when run by the app's rebuild button, the app is this script's parent, and
+# pkill and pgrep skip their parents without it.
+pkill -a -x claudemonit || true
 # Wait for it to exit, or `open` would only reactivate the old one.
-while pgrep -x claudemonit >/dev/null; do sleep 0.2; done
+while pgrep -a -x claudemonit >/dev/null; do sleep 0.2; done
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
 cp "$binary" "$app/Contents/MacOS/claudemonit"
+# The icon is made from your mascot image, if you have one.
+work=$(mktemp -d)
+"$binary" --write-iconset "$work/AppIcon.iconset"
+mkdir -p "$app/Contents/Resources"
+iconutil -c icns -o "$app/Contents/Resources/AppIcon.icns" "$work/AppIcon.iconset"
+rm -rf "$work"
 cat >"$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key><string>local.claudemonit</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleName</key><string>claudemonit</string>
   <key>CFBundleExecutable</key><string>claudemonit</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -67,5 +76,7 @@ elif current.get("command") != command:
     print("For live limits, have it also pipe its input to", command)
 PY
 
+# Nudges Finder to reread the icon.
+touch "$app"
 open "$app"
 echo "Installed $app"

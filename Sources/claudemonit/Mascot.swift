@@ -40,6 +40,28 @@ enum Mascot {
     return image
   }
 
+  /// The mascot in color, in the middle of `box`. The current context must not be flipped.
+  static func drawCentered(in box: NSRect, artwork: URL = artworkURL) {
+    if let custom = NSImage(contentsOf: artwork) {
+      let scale = min(box.width / custom.size.width, box.height / custom.size.height)
+      let size = NSSize(width: custom.size.width * scale, height: custom.size.height * scale)
+      custom.draw(
+        in: NSRect(
+          x: box.midX - size.width / 2, y: box.midY - size.height / 2,
+          width: size.width, height: size.height))
+    } else {
+      // The owl's rows run top to bottom, so flip the context while drawing it.
+      let pixel = min(box.width, box.height) / 14
+      let flip = NSAffineTransform()
+      flip.translateX(by: box.midX - 7 * pixel, yBy: box.midY + 7 * pixel)
+      flip.scaleX(by: 1, yBy: -1)
+      NSGraphicsContext.saveGraphicsState()
+      flip.concat()
+      draw(at: .zero, pixel: pixel, color: .systemTeal, usage: 1)
+      NSGraphicsContext.restoreGraphicsState()
+    }
+  }
+
   /// Progress bar with the owl riding at the end of the filled part.
   static func progressBar(
     usage: Double, width: CGFloat = 220, artwork: URL = artworkURL
