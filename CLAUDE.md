@@ -13,6 +13,7 @@ Full Xcode is required, with its license accepted (`sudo xcodebuild -license`). 
 ## Commands
 - Build: `swift build`
 - Run: `swift run`
+- Install as an app: `scripts/install.sh`
 - Test: `swift test`
 - Lint: `swift format lint --strict -r Sources Tests`
 - Format: `swift format --in-place -r Sources Tests`
@@ -20,7 +21,7 @@ Full Xcode is required, with its license accepted (`sudo xcodebuild -license`). 
 ## Layout
 - `Sources/claudemonit/`: menu bar app and mascot drawing
 - `Sources/ClaudemonitCore/`: usage logic, no UI
-- `scripts/`: status line hook
+- `scripts/`: app installer and status line hook
 - `Tests/ClaudemonitCoreTests/`: tests for the core
 
 ## Data

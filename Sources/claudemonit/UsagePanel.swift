@@ -1,128 +1,197 @@
 import AppKit
 import ClaudemonitCore
+import ServiceManagement
 import SwiftUI
 
 struct UsagePanel: View {
-  let model: UsageModel
+  enum Tab: String, CaseIterable {
+    case usage = "Usage"
+    case cost = "Cost & session"
+  }
+
+  @Bindable var model: UsageModel
+  @State var tab = Tab.usage
   @State private var period = Period.today
+  @State private var startsAtLogin = SMAppService.mainApp.status == .enabled
+  @State private var loginError: String?
 
   private let width: CGFloat = 320
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
+      Picker("Tab", selection: $tab) {
+        ForEach(Tab.allCases, id: \.self) { Text($0.rawValue) }
+      }
+      .pickerStyle(.segmented)
+      .labelsHidden()
+
       ScrollView {
-        VStack(alignment: .leading, spacing: 10) {
-          limits
-          Divider()
-          usage
-          session
+        VStack(alignment: .leading, spacing: 12) {
+          let summary = Summary(model.data.requests, period: period, now: .now)
+          switch tab {
+          case .usage:
+            LimitList(model: model, width: width)
+            Divider()
+            periodPicker
+            tokens(summary.total)
+            breakdown("By model", summary.models)
+            breakdown("By project", summary.projects)
+          case .cost:
+            periodPicker
+            cost(summary.total)
+            session
+          }
         }
         .frame(width: width, alignment: .leading)
       }
-      .frame(height: 520)
+      .frame(height: 480)
+
       Divider()
-      HStack {
-        if let updated = model.updated {
-          Text("Updated \(updated.formatted(date: .omitted, time: .shortened))")
-            .font(.caption).foregroundStyle(.secondary)
-        }
-        Spacer()
-        Button("Refresh") { Task { await model.refresh() } }
-        Button("Quit") { NSApplication.shared.terminate(nil) }
-      }
-      .frame(width: width)
+      footer.frame(width: width)
     }
     .padding()
+    .appFont(style)
   }
 
-  @ViewBuilder private var limits: some View {
-    Text("Plan limits").font(.headline)
-    ForEach(model.data.limits) { limit in
-      let reset = limit.hasReset(at: .now)
-      VStack(alignment: .leading, spacing: 2) {
-        row(limit.name, reset ? "reset" : "\(Int(limit.percent.rounded()))%")
-        Image(nsImage: Mascot.progressBar(usage: reset ? 0 : limit.percent / 100, width: width))
-        Group {
-          if let resets = limit.resets, !reset {
-            Text("Resets \(resets.formatted(.relative(presentation: .numeric)))")
-          }
-          Text("As of \(limit.observed.formatted(date: .abbreviated, time: .shortened))")
-        }
-        .font(.caption).foregroundStyle(.secondary)
-      }
-    }
-    if model.data.limits.isEmpty {
-      Text("No limit data yet").foregroundStyle(.secondary)
-    }
-    if !model.data.hookInstalled {
-      Text("No status line data yet. Send a message in Claude Code.")
-        .font(.caption).foregroundStyle(.secondary)
-    }
-  }
+  private var style: FontStyle { model.fontStyle }
 
-  @ViewBuilder private var usage: some View {
-    let summary = Summary(model.data.requests, period: period, now: .now)
-    let total = summary.total
+  private var periodPicker: some View {
     Picker("Period", selection: $period) {
       ForEach(Period.allCases, id: \.self) { Text($0.rawValue) }
     }
     .pickerStyle(.segmented)
     .labelsHidden()
+  }
 
-    row("Estimated cost", money(total.cost)).font(.headline)
-    Text(
-      total.unpriced == 0
-        ? "At API list prices, not your subscription bill"
-        : "At API list prices; \(total.unpriced) requests have no known price"
-    )
-    .font(.caption).foregroundStyle(.secondary)
-    row("Total tokens", count(total.tokens.total))
-    row("Input", count(total.tokens.input))
-    row("Output", count(total.tokens.output))
-    row("of which thinking", count(total.thinking))
-    row("Cache write", count(total.tokens.cacheWrite))
-    row("Cache read", count(total.tokens.cacheRead))
-    row("Requests", total.requests.formatted())
-    row("Sessions", total.sessions.formatted())
-    row("Web searches / fetches", "\(total.webSearches) / \(total.webFetches)")
-    groups("By model", summary.models)
-    groups("By project", summary.projects)
+  private func tokens(_ total: Totals) -> some View {
+    section("Tokens") {
+      StatRow("Total", count(total.tokens.total)).font(style.font(weight: .bold))
+      StatRow("Input", count(total.tokens.input))
+      StatRow(
+        "Output", count(total.tokens.output),
+        note: total.thinking > 0 ? "includes \(count(total.thinking)) thinking" : nil)
+      StatRow("Cache write", count(total.tokens.cacheWrite))
+      StatRow("Cache read", count(total.tokens.cacheRead))
+      Divider()
+      StatRow("Requests", total.requests.formatted())
+      StatRow("Sessions", total.sessions.formatted())
+      StatRow("Web searches / fetches", "\(total.webSearches) / \(total.webFetches)")
+    }
+  }
+
+  private func cost(_ total: Totals) -> some View {
+    section("Estimated cost") {
+      Text(money(total.cost)).font(style.font(.largeTitle, weight: .bold)).monospacedDigit()
+      Text(
+        total.unpriced == 0
+          ? "At API list prices, not your subscription bill"
+          : "At API list prices; \(total.unpriced) requests have no known price"
+      )
+      .font(style.font(.caption1)).foregroundStyle(.secondary)
+    }
+  }
+
+  @ViewBuilder private func breakdown(_ title: String, _ list: [ClaudemonitCore.Group])
+    -> some View
+  {
+    if !list.isEmpty {
+      let all = max(list.reduce(0) { $0 + $1.totals.tokens.total }, 1)
+      section(title) {
+        ForEach(list) { group in
+          VStack(alignment: .leading, spacing: 3) {
+            StatRow(group.id, money(group.totals.cost))
+            ProgressView(value: Double(group.totals.tokens.total) / Double(all))
+            Text(
+              "\(count(group.totals.tokens.total)) tokens · \(group.totals.requests) requests"
+            )
+            .font(style.font(.caption1)).foregroundStyle(.secondary)
+          }
+        }
+      }
+    }
   }
 
   @ViewBuilder private var session: some View {
     if let session = model.data.session {
-      Divider()
-      Text("Latest session").font(.headline)
-      if let project = session.project { row("Project", project) }
-      if let name = session.model { row("Model", name) }
-      if let percent = session.contextPercent {
-        let size = session.contextSize.map { " of \(count($0))" } ?? ""
-        row("Context used", "\(Int(percent.rounded()))%\(size)")
+      section("Latest session") {
+        if let project = session.project { StatRow("Project", project) }
+        if let name = session.model { StatRow("Model", name) }
+        if let percent = session.contextPercent {
+          let size = session.contextSize.map { " of \(count($0))" } ?? ""
+          StatRow("Context used", "\(Int(percent.rounded()))%\(size)")
+        }
+        if let cost = session.costUSD { StatRow("Cost", money(cost)) }
+        if let duration = session.durationMS { StatRow("Duration", time(duration)) }
+        if let duration = session.apiDurationMS { StatRow("API time", time(duration)) }
+        if let added = session.linesAdded, let removed = session.linesRemoved {
+          StatRow("Lines added / removed", "\(added) / \(removed)")
+        }
+        if let version = session.version { StatRow("Claude Code", version) }
       }
-      if let cost = session.costUSD { row("Cost", money(cost)) }
-      if let duration = session.durationMS { row("Duration", time(duration)) }
-      if let duration = session.apiDurationMS { row("API time", time(duration)) }
-      if let added = session.linesAdded, let removed = session.linesRemoved {
-        row("Lines added / removed", "\(added) / \(removed)")
-      }
-      if let version = session.version { row("Claude Code", version) }
+    } else {
+      Text("No session data yet. Send a message in Claude Code.")
+        .font(style.font(.caption1)).foregroundStyle(.secondary)
     }
   }
 
-  @ViewBuilder private func groups(_ title: String, _ list: [ClaudemonitCore.Group]) -> some View {
-    if !list.isEmpty {
-      Text(title).font(.subheadline.bold()).padding(.top, 4)
-      ForEach(list) { group in
-        row(group.id, "\(count(group.totals.tokens.total)) · \(money(group.totals.cost))")
+  private var footer: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Toggle("Keep limits on screen", isOn: $model.isPinned)
+      // Login items only work from the installed app, not `swift run`.
+      Toggle("Start at login", isOn: Binding(get: { startsAtLogin }, set: setStartsAtLogin))
+        .disabled(Bundle.main.bundleIdentifier == nil)
+      if let loginError {
+        Text(loginError).font(style.font(.caption1)).foregroundStyle(.red)
+      }
+      DisclosureGroup("Advanced options") {
+        VStack(alignment: .leading, spacing: 6) {
+          Picker("Font", selection: $model.fontStyle) {
+            ForEach(FontStyle.allCases, id: \.self) { Text($0.rawValue) }
+          }
+          .pickerStyle(.segmented)
+          Button(model.isRebuilding ? "Rebuilding…" : "Rebuild & relaunch") { model.rebuild() }
+            .disabled(model.source == nil || model.isRebuilding)
+            .help("Build the latest code, reinstall and reopen. Needs the installed app.")
+          if let error = model.rebuildError {
+            Text(error).font(style.font(.caption1)).foregroundStyle(.red).textSelection(.enabled)
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 4)
+      }
+      HStack {
+        if let updated = model.updated {
+          Text("Updated \(updated.formatted(date: .omitted, time: .shortened))")
+            .font(style.font(.caption1)).foregroundStyle(.secondary)
+        }
+        Spacer()
+        Button("Refresh") { Task { await model.refresh() } }
+        Button("Quit") { NSApplication.shared.terminate(nil) }
       }
     }
   }
 
-  private func row(_ label: String, _ value: String) -> some View {
-    HStack {
-      Text(label).lineLimit(1).truncationMode(.middle)
-      Spacer()
-      Text(value).monospacedDigit()
+  private func setStartsAtLogin(_ enabled: Bool) {
+    do {
+      if enabled {
+        try SMAppService.mainApp.register()
+      } else {
+        try SMAppService.mainApp.unregister()
+      }
+      loginError = nil
+    } catch {
+      loginError = error.localizedDescription
+    }
+    startsAtLogin = SMAppService.mainApp.status == .enabled
+  }
+
+  private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(title).font(style.font(.headline, weight: .bold))
+      VStack(alignment: .leading, spacing: 8) { content() }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
     }
   }
 
