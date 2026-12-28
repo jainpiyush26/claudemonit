@@ -76,3 +76,7 @@ swift build
 swift test
 swift format lint --strict -r Sources Tests
 ```
+
+## License
+
+[MIT](LICENSE)
