@@ -62,6 +62,10 @@ public enum LogParser {
       request.project = URL(fileURLWithPath: cwd).lastPathComponent
     }
     request.session = object["sessionId"] as? String ?? ""
+    if let entrypoint = object["entrypoint"] as? String {
+      let names = ["cli": "Terminal", "claude-desktop": "Desktop", "claude-vscode": "VS Code"]
+      request.app = names[entrypoint] ?? entrypoint
+    }
     return request
   }
 
@@ -91,6 +95,7 @@ public enum LogParser {
 public struct StatusSnapshot: Sendable {
   public var observed: Date
   public var limits: [Limit] = []
+  public var sessionID: String?
   public var model: String?
   public var project: String?
   public var version: String?
@@ -114,6 +119,7 @@ public struct StatusSnapshot: Sendable {
         Limit(
           id: id, percent: percent, resets: parseDate(window["resets_at"]), observed: observed))
     }
+    sessionID = object["session_id"] as? String
     model = (object["model"] as? JSON)?["display_name"] as? String
     project = (object["cwd"] as? String).map { URL(fileURLWithPath: $0).lastPathComponent }
     version = object["version"] as? String

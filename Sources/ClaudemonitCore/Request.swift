@@ -15,6 +15,8 @@ public struct Request: Equatable, Sendable {
   public var isUSOnly = false
   public var project = "unknown"
   public var session = ""
+  /// Where Claude Code was running.
+  public var app = "Unknown"
 
   public init(id: String, date: Date, model: String, tokens: TokenUsage) {
     self.id = id

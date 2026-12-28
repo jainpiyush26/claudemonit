@@ -39,6 +39,7 @@ struct UsagePanel: View {
               Divider()
               periodPicker
               tokens(summary.total)
+              breakdown("By app", summary.apps)
               breakdown("By model", summary.models)
               breakdown("By project", summary.projects)
             case .cost:
@@ -127,25 +128,61 @@ struct UsagePanel: View {
   }
 
   @ViewBuilder private var session: some View {
-    if let session = model.data.session {
-      section("Latest session") {
-        if let project = session.project { StatRow("Project", project) }
-        if let name = session.model { StatRow("Model", name) }
-        if let percent = session.contextPercent {
-          let size = session.contextSize.map { " of \(count($0))" } ?? ""
-          StatRow("Context used", "\(Int(percent.rounded()))%\(size)")
-        }
-        if let cost = session.costUSD { StatRow("Cost", money(cost)) }
-        if let duration = session.durationMS { StatRow("Duration", time(duration)) }
-        if let duration = session.apiDurationMS { StatRow("API time", time(duration)) }
-        if let added = session.linesAdded, let removed = session.linesRemoved {
-          StatRow("Lines added / removed", "\(added) / \(removed)")
-        }
-        if let version = session.version { StatRow("Claude Code", version) }
-      }
+    let terminal = model.data.session
+    if let desktop = model.data.desktopSession, isLatest(desktop, over: terminal) {
+      desktopSession(desktop)
+    } else if let terminal {
+      terminalSession(terminal)
     } else {
       Text("No session data yet. Send a message in Claude Code.")
         .font(style.font(.caption1)).foregroundStyle(.secondary)
+    }
+  }
+
+  private func isLatest(_ desktop: DesktopSession, over terminal: StatusSnapshot?) -> Bool {
+    guard let terminal else { return true }
+    return terminal.sessionID == desktop.id || desktop.lastActive > terminal.observed
+  }
+
+  private func desktopSession(_ session: DesktopSession) -> some View {
+    section("Latest session") {
+      StatRow("App", "Desktop")
+      if let title = session.title { StatRow("Title", title) }
+      if let project = session.project { StatRow("Project", project) }
+      StatRow("Model", session.model)
+      if let turns = session.turns { StatRow("Turns", turns.formatted()) }
+      sessionTotals(session.id, showsCost: true)
+      StatRow(
+        "Last active", session.lastActive.formatted(date: .abbreviated, time: .shortened))
+    }
+  }
+
+  private func terminalSession(_ session: StatusSnapshot) -> some View {
+    section("Latest session") {
+      StatRow("App", "Terminal")
+      if let project = session.project { StatRow("Project", project) }
+      if let name = session.model { StatRow("Model", name) }
+      if let id = session.sessionID { sessionTotals(id, showsCost: session.costUSD == nil) }
+      if let percent = session.contextPercent {
+        let size = session.contextSize.map { " of \(count($0))" } ?? ""
+        StatRow("Context used", "\(Int(percent.rounded()))%\(size)")
+      }
+      if let cost = session.costUSD { StatRow("Cost", money(cost)) }
+      if let duration = session.durationMS { StatRow("Duration", time(duration)) }
+      if let duration = session.apiDurationMS { StatRow("API time", time(duration)) }
+      if let added = session.linesAdded, let removed = session.linesRemoved {
+        StatRow("Lines added / removed", "\(added) / \(removed)")
+      }
+      if let version = session.version { StatRow("Claude Code", version) }
+    }
+  }
+
+  /// Tokens, and optionally the estimated cost, of one session in the logs.
+  @ViewBuilder private func sessionTotals(_ id: String, showsCost: Bool) -> some View {
+    let total = Totals(model.data.requests.filter { $0.session == id })
+    if total.requests > 0 {
+      StatRow("Tokens", count(total.tokens.total))
+      if showsCost { StatRow("Estimated cost", money(total.cost)) }
     }
   }
 

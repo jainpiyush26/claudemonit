@@ -27,6 +27,7 @@ Full Xcode is required, with its license accepted (`sudo xcodebuild -license`). 
 ## Data
 - Claude Code session logs are under `~/.claude/projects/`: tokens, and limits from `/usage` runs.
 - `scripts/statusline.sh` is the status line hook. It saves `session.json` and `limits.json` to `~/Library/Application Support/claudemonit/`. Its installed copy lives there too, so copy it again after changing it.
+- The Claude desktop app keeps Code session details in `claude-code-sessions/` and limit readings in `plan-usage-history.json`, under `~/Library/Application Support/Claude/`. The formats are undocumented; read only.
 - Model prices are hardcoded in `Sources/ClaudemonitCore/Pricing.swift`; take updates from the official pricing page.
 
 ## Conventions

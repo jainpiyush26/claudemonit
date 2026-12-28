@@ -45,7 +45,7 @@ Keep the cloned folder if you want to use **Advanced options → Rebuild & relau
 
 Click the icon in the menu bar.
 
-- **Usage:** plan limits, and tokens by model and project
+- **Usage:** plan limits, and tokens by app (terminal or desktop), model and project
 - **Cost & session:** estimated cost and the latest session
 - **Show limits on screen:** a floating window with the plan limits
 - **Start at login**
@@ -55,13 +55,17 @@ Limits and session details appear after your next message in Claude Code. Plan l
 
 Costs are estimates at API list prices, not your subscription bill. The prices are built into the app, so they can go out of date.
 
+### Claude desktop
+
+Sessions from the desktop app's **Code** tab are counted along with terminal ones, and its plan limit readings are used when they are newer. Regular chats and their tokens are not shown. This relies on the desktop app's internal files, so an update to it could break these features.
+
 ### Your own mascot
 
 To replace the built-in owl, save a PNG with a transparent background as `~/Library/Application Support/claudemonit/mascot.png`, then reopen the app. Run the installer again to update the app icon too.
 
 ## Privacy
 
-The app reads the session logs under `~/.claude/projects/` and the hook's files. The hook saves the session information Claude Code gives it (including the project folder path) to `~/Library/Application Support/claudemonit/`. Nothing leaves your Mac.
+The app reads the session logs under `~/.claude/projects/`, the hook's files, and the Claude desktop app's session details (including titles) and plan limit history under `~/Library/Application Support/Claude/`. It only reads them. The hook saves the session information Claude Code gives it (including the project folder path) to `~/Library/Application Support/claudemonit/`. Nothing leaves your Mac.
 
 ## Uninstall
 

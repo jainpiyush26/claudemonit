@@ -27,7 +27,7 @@ private func temporaryFolder() throws -> URL {
   try Data(log.utf8).write(to: folder.appending(path: "a.jsonl"))
   try Data(line(output: 5).utf8).write(to: folder.appending(path: "b.jsonl"))
 
-  let data = await UsageStore(logs: folder, support: folder).load()
+  let data = await UsageStore(logs: folder, support: folder, desktop: folder).load()
 
   #expect(data.requests.count == 1)
   #expect(data.requests.first?.tokens.output == 1_000_000)
@@ -81,4 +81,47 @@ private func temporaryFolder() throws -> URL {
   }
   let counts = Period.allCases.map { Summary(requests, period: $0, now: now).total.requests }
   #expect(counts == [1, 2, 3, 4])
+}
+
+@Test func tellsDesktopAndTerminalRequestsApart() {
+  let desktop = line(output: 1).replacingOccurrences(
+    of: "\"requestId\"", with: "\"entrypoint\":\"claude-desktop\",\"requestId\"")
+  let requests = LogParser.parse(Data(desktop.utf8)).requests
+  #expect(requests.first?.app == "Desktop")
+  #expect(Summary(requests, period: .all, now: .now).apps.map(\.id) == ["Desktop"])
+}
+
+@Test func readsDesktopSessionsAndLimits() async throws {
+  let folder = try temporaryFolder()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let sessions = folder.appending(path: "claude-code-sessions/a/b")
+  try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+  for (name, time) in [("old", 1000), ("new", 2000)] {
+    let json = """
+      {"cliSessionId":"\(name)","model":"claude-opus-5-6","title":"Demo","cwd":"/tmp/demo",\
+      "completedTurns":3,"lastActivityAt":\(time)}
+      """
+    try Data(json.utf8).write(to: sessions.appending(path: "local_\(name).json"))
+  }
+  let history = """
+    {"version":2,"samples":[{"t":2000000,"u":{"fh":7,"sd":2}},{"t":1000000,"u":{"fh":1}}]}
+    """
+  try Data(history.utf8).write(to: folder.appending(path: "plan-usage-history.json"))
+
+  let data = await UsageStore(logs: folder, support: folder, desktop: folder).load()
+
+  #expect(data.desktopSession?.id == "new")
+  #expect(data.desktopSession?.project == "demo")
+  #expect(data.limits.map(\.percent) == [7, 2])
+}
+
+@Test func keepsTheResetTimeOfAnOpenWindow() {
+  let start = Date(timeIntervalSince1970: 1_000_000)
+  let older = Limit(id: "five_hour", percent: 10, resets: start + 3600, observed: start)
+  let same = Limit(id: "five_hour", percent: 20, resets: nil, observed: start + 60)
+  let later = Limit(id: "five_hour", percent: 1, resets: nil, observed: start + 7200)
+  #expect(Limit.latest([older, same]).first?.resets == start + 3600)
+  #expect(Limit.latest([older, later]).first?.resets == nil)
+  #expect(later.hasReset(at: later.observed + 5 * 3600))
+  #expect(!later.hasReset(at: later.observed + 60))
 }

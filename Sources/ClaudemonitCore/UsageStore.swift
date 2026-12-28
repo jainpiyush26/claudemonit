@@ -5,22 +5,27 @@ public struct UsageData: Sendable {
   public var limits: [Limit] = []
   public var session: StatusSnapshot?
   public var hookInstalled = false
+  /// The most recently active Code session in the desktop app.
+  public var desktopSession: DesktopSession?
 
   public init() {}
 }
 
-/// Reads session logs and the status line hook's files. Never writes anything.
+/// Reads session logs, the status line hook's files and the desktop app's. Never writes anything.
 public actor UsageStore {
   private let logs: URL
   private let support: URL
+  private let desktop: URL
   private var cache: [URL: (modified: Date, size: Int, contents: LogContents)] = [:]
 
   public init(
     logs: URL = .homeDirectory.appending(path: ".claude/projects"),
-    support: URL = .applicationSupportDirectory.appending(path: "claudemonit")
+    support: URL = .applicationSupportDirectory.appending(path: "claudemonit"),
+    desktop: URL = .applicationSupportDirectory.appending(path: "Claude")
   ) {
     self.logs = logs
     self.support = support
+    self.desktop = desktop
   }
 
   public func load() -> UsageData {
@@ -57,8 +62,26 @@ public actor UsageStore {
     data.session = snapshot("session.json")
     data.hookInstalled = data.session != nil
     limits += snapshot("limits.json")?.limits ?? []
+    if let bytes = try? Data(contentsOf: desktop.appending(path: "plan-usage-history.json")) {
+      limits += DesktopUsageHistory.limits(bytes)
+    }
     data.limits = Limit.latest(limits)
+    data.desktopSession = latestDesktopSession()
     return data
+  }
+
+  private func latestDesktopSession() -> DesktopSession? {
+    let folder = desktop.appending(path: "claude-code-sessions")
+    let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)
+    var latest: DesktopSession?
+    while let url = files?.nextObject() as? URL {
+      guard url.lastPathComponent.hasPrefix("local_"), url.pathExtension == "json",
+        let bytes = try? Data(contentsOf: url), let session = DesktopSession(data: bytes),
+        session.lastActive > latest?.lastActive ?? .distantPast
+      else { continue }
+      latest = session
+    }
+    return latest
   }
 
   private func snapshot(_ name: String) -> StatusSnapshot? {
