@@ -28,40 +28,59 @@ public actor UsageStore {
     self.desktop = desktop
   }
 
-  public func load() -> UsageData {
+  /// `remote` and `mirror` add the data copied from another machine by `Remote.sync`.
+  public func load(remote: Remote? = nil, mirror: URL? = nil) -> UsageData {
     var data = UsageData()
     var requests: [String: Request] = [:]
     var limits: [Limit] = []
     var current: [URL: (modified: Date, size: Int, contents: LogContents)] = [:]
 
+    var sources: [(logs: URL, machine: String?)] = [(logs, nil)]
+    if let remote, let mirror {
+      sources.append((mirror.appending(path: "logs"), remote.host))
+    }
     let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
-    let files = FileManager.default.enumerator(at: logs, includingPropertiesForKeys: keys)
-    while let url = files?.nextObject() as? URL {
-      guard url.pathExtension == "jsonl",
-        let values = try? url.resourceValues(forKeys: Set(keys)),
-        let modified = values.contentModificationDate, let size = values.fileSize
-      else { continue }
-      var entry = cache[url]
-      if entry?.modified != modified || entry?.size != size {
-        guard let bytes = try? Data(contentsOf: url) else { continue }
-        entry = (modified, size, LogParser.parse(bytes))
-      }
-      guard let entry else { continue }
-      current[url] = entry
-      limits += entry.contents.limits
-      for request in entry.contents.requests {
-        // A request is logged several times while it streams, and again in
-        // resumed sessions. Count it once, at its largest output.
-        if let seen = requests[request.id], seen.tokens.output > request.tokens.output { continue }
-        requests[request.id] = request
+    for source in sources {
+      let files = FileManager.default.enumerator(
+        at: source.logs, includingPropertiesForKeys: keys)
+      while let url = files?.nextObject() as? URL {
+        guard url.pathExtension == "jsonl",
+          let values = try? url.resourceValues(forKeys: Set(keys)),
+          let modified = values.contentModificationDate, let size = values.fileSize
+        else { continue }
+        var entry = cache[url]
+        if entry?.modified != modified || entry?.size != size {
+          guard let bytes = try? Data(contentsOf: url) else { continue }
+          entry = (modified, size, LogParser.parse(bytes))
+        }
+        guard let entry else { continue }
+        current[url] = entry
+        limits += entry.contents.limits
+        for var request in entry.contents.requests {
+          // A request is logged several times while it streams, and again in
+          // resumed sessions. Count it once, at its largest output.
+          if let seen = requests[request.id], seen.tokens.output > request.tokens.output {
+            continue
+          }
+          if let machine = source.machine { request.machine = machine }
+          requests[request.id] = request
+        }
       }
     }
     cache = current
 
     data.requests = Array(requests.values)
-    data.session = snapshot("session.json")
+    var sessions = [snapshot("session.json", in: support)]
+    limits += snapshot("limits.json", in: support)?.limits ?? []
+    if let remote, let mirror {
+      let folder = Remote.support(in: mirror)
+      var session = snapshot("session.json", in: folder)
+      session?.machine = remote.host
+      sessions.append(session)
+      limits += snapshot("limits.json", in: folder)?.limits ?? []
+    }
+    data.session = sessions.compactMap { $0 }.max { $0.observed < $1.observed }
     data.hookInstalled = data.session != nil
-    limits += snapshot("limits.json")?.limits ?? []
     if let bytes = try? Data(contentsOf: desktop.appending(path: "plan-usage-history.json")) {
       limits += DesktopUsageHistory.limits(bytes)
     }
@@ -84,8 +103,8 @@ public actor UsageStore {
     return latest
   }
 
-  private func snapshot(_ name: String) -> StatusSnapshot? {
-    let url = support.appending(path: name)
+  private func snapshot(_ name: String, in folder: URL) -> StatusSnapshot? {
+    let url = folder.appending(path: name)
     guard let bytes = try? Data(contentsOf: url),
       let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey])
         .contentModificationDate

@@ -56,6 +56,7 @@ public struct Summary: Sendable {
   public var models: [Group]
   public var projects: [Group]
   public var apps: [Group]
+  public var machines: [Group]
 
   public init(
     _ requests: [Request], period: Period, now: Date, calendar: Calendar = .current
@@ -72,5 +73,6 @@ public struct Summary: Sendable {
     models = groups { $0.model }
     projects = groups { $0.project }
     apps = groups { $0.app }
+    machines = groups { $0.machine }
   }
 }

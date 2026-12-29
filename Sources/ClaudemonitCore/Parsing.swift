@@ -94,6 +94,8 @@ public enum LogParser {
 /// The JSON Claude Code passes to the status line hook.
 public struct StatusSnapshot: Sendable {
   public var observed: Date
+  /// The SSH host it came from, or nil for this Mac.
+  public var machine: String?
   public var limits: [Limit] = []
   public var sessionID: String?
   public var model: String?

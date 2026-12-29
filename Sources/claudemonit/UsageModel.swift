@@ -9,6 +9,15 @@ final class UsageModel {
   private let store = UsageStore()
   private let window = PinnedWindow()
 
+  /// The machine to also read over SSH, as typed in the settings. Empty for none.
+  private(set) var remoteHost = UserDefaults.standard.string(forKey: "remoteHost") ?? ""
+  private(set) var remoteFolder =
+    UserDefaults.standard.string(forKey: "remoteFolder") ?? Remote.defaultFolder
+  private(set) var isSyncing = false
+  private(set) var syncError: String?
+  private var remote: Remote? { Remote(host: remoteHost, folder: remoteFolder) }
+  private let mirrors = URL.applicationSupportDirectory.appending(path: "claudemonit/remote")
+
   /// Whether the always-on-top limits window is showing.
   var isPinned = UserDefaults.standard.bool(forKey: "pinned") {
     didSet {
@@ -86,8 +95,52 @@ final class UsageModel {
     }
   }
 
+  /// Saves the SSH settings and reads from there straight away.
+  func setRemote(host: String, folder: String) {
+    remoteHost = host.trimmingCharacters(in: .whitespaces)
+    remoteFolder = folder.trimmingCharacters(in: .whitespaces)
+    UserDefaults.standard.set(remoteHost, forKey: "remoteHost")
+    UserDefaults.standard.set(remoteFolder, forKey: "remoteFolder")
+    syncError =
+      remoteHost.isEmpty || remote != nil
+      ? nil : "Use user@host and a folder path without spaces or symbols."
+    Task { await refresh() }
+  }
+
   func refresh() async {
-    data = await store.load()
+    await reload()
+    // One sync at a time. It can be slow, so local data is shown first.
+    guard !isSyncing else { return }
+    isSyncing = true
+    defer { isSyncing = false }
+    while let remote {
+      var failure: String?
+      do {
+        try await remote.sync(to: remote.mirror(in: mirrors))
+      } catch {
+        failure = "Could not read from \(remote.host): \(error.localizedDescription)"
+      }
+      // Go again if the settings changed while this was running.
+      if remote != self.remote { continue }
+      syncError = failure
+      break
+    }
+    removeOldMirrors()
+    await reload()
+  }
+
+  private func reload() async {
+    let remote = remote
+    data = await store.load(remote: remote, mirror: remote?.mirror(in: mirrors))
     updated = .now
+  }
+
+  /// Deletes this app's copies of machines that are no longer set, as they hold conversations.
+  private func removeOldMirrors() {
+    let keep = remote?.mirror(in: mirrors).lastPathComponent
+    let found = try? FileManager.default.contentsOfDirectory(atPath: mirrors.path)
+    for name in found ?? [] where name != keep {
+      try? FileManager.default.removeItem(at: mirrors.appending(path: name))
+    }
   }
 }

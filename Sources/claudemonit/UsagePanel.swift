@@ -16,6 +16,8 @@ struct UsagePanel: View {
   @State private var loginError: String?
 
   @State var showsAdvanced = false
+  @State private var host = ""
+  @State private var folder = ""
 
   private let width: CGFloat = 320
   /// Room to the right of the scrolling text for the scroll bar.
@@ -39,6 +41,7 @@ struct UsagePanel: View {
               Divider()
               periodPicker
               tokens(summary.total)
+              if !model.remoteHost.isEmpty { breakdown("By machine", summary.machines) }
               breakdown("By app", summary.apps)
               breakdown("By model", summary.models)
               breakdown("By project", summary.projects)
@@ -160,6 +163,7 @@ struct UsagePanel: View {
   private func terminalSession(_ session: StatusSnapshot) -> some View {
     section("Latest session") {
       StatRow("App", "Terminal")
+      if let machine = session.machine { StatRow("Machine", machine) }
       if let project = session.project { StatRow("Project", project) }
       if let name = session.model { StatRow("Model", name) }
       if let id = session.sessionID { sessionTotals(id, showsCost: session.costUSD == nil) }
@@ -194,6 +198,10 @@ struct UsagePanel: View {
         .disabled(Bundle.main.bundleIdentifier == nil)
       if let loginError {
         Text(loginError).font(style.font(.caption1)).foregroundStyle(.red)
+      }
+      if let error = model.syncError {
+        Text(error).font(style.font(.caption1)).foregroundStyle(.red).lineLimit(3)
+          .textSelection(.enabled)
       }
       advanced
       HStack {
@@ -237,6 +245,7 @@ struct UsagePanel: View {
               .monospacedDigit()
               .frame(width: 44, alignment: .trailing)
           }
+          remoteSettings
           Button(model.isRebuilding ? "Rebuilding…" : "Rebuild & relaunch") { model.rebuild() }
             .disabled(model.source == nil || model.isRebuilding)
             .help("Build the latest code, reinstall and reopen. Needs the installed app.")
@@ -250,6 +259,30 @@ struct UsagePanel: View {
         .padding(.bottom, 6)
         .transition(.opacity)
       }
+    }
+  }
+
+  private var remoteSettings: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text("Also read from a machine over SSH")
+      TextField("SSH host", text: $host, prompt: Text("user@host (empty for none)"))
+      TextField("Claude folder", text: $folder, prompt: Text(Remote.defaultFolder))
+      HStack {
+        Button("Save") { model.setRemote(host: host, folder: folder) }
+          .disabled(host == model.remoteHost && folder == model.remoteFolder)
+        if model.isSyncing {
+          ProgressView().controlSize(.small)
+          Text("Reading…").font(style.font(.caption1)).foregroundStyle(.secondary)
+        }
+      }
+    }
+    .textFieldStyle(.roundedBorder)
+    .labelsHidden()
+    .autocorrectionDisabled()
+    .onSubmit { model.setRemote(host: host, folder: folder) }
+    .onAppear {
+      host = model.remoteHost
+      folder = model.remoteFolder
     }
   }
 
