@@ -125,3 +125,57 @@ private func temporaryFolder() throws -> URL {
   #expect(later.hasReset(at: later.observed + 5 * 3600))
   #expect(!later.hasReset(at: later.observed + 60))
 }
+
+@Test func rejectsRemoteValuesThatCouldRunSomethingElse() {
+  #expect(Remote(host: "-oProxyCommand=x") == nil)
+  #expect(Remote(host: "me@box; rm -rf /") == nil)
+  #expect(Remote(host: "box", folder: "a b") == nil)
+  #expect(Remote(host: "") == nil)
+  #expect(Remote(host: " me@box.local ", folder: "~/.claude/")?.folder == ".claude")
+  #expect(Remote(host: "box", folder: "")?.folder == ".claude")
+}
+
+@Test func copiesAndReadsARemoteMachine() async throws {
+  let folder = try temporaryFolder()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let home = folder.appending(path: "home")
+  let projects = home.appending(path: ".claude/projects/demo")
+  let support = home.appending(path: "Library/Application Support/claudemonit")
+  for url in [projects, support] {
+    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+  }
+  try Data(line(output: 7).utf8).write(to: projects.appending(path: "a.jsonl"))
+  try Data("secret".utf8).write(to: projects.appending(path: "notes.txt"))
+  try Data("secret".utf8).write(to: support.appending(path: "other.json"))
+  let limits = #"{"rate_limits":{"five_hour":{"used_percentage":9,"resets_at":2000000000}}}"#
+  for name in ["session.json", "limits.json"] {
+    try Data(limits.utf8).write(to: support.appending(path: name))
+  }
+  // Stands in for ssh: runs the remote command in a shell here, with `home` as its home.
+  let ssh = folder.appending(path: "ssh")
+  let script = """
+    #!/bin/sh
+    while [ "$1" != rsync ]; do shift; done
+    cd '\(home.path)' && exec sh -c "$*"
+    """
+  try Data(script.utf8).write(to: ssh)
+  try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ssh.path)
+
+  let remote = try #require(Remote(host: "me@box"))
+  let mirror = remote.mirror(in: folder.appending(path: "mirrors"))
+  try await remote.sync(to: mirror, ssh: ssh.path)
+
+  let empty = folder.appending(path: "none")
+  let store = UsageStore(logs: empty, support: empty, desktop: empty)
+  let data = await store.load(remote: remote, mirror: mirror)
+  #expect(data.requests.map(\.machine) == ["me@box"])
+  #expect(data.session?.machine == "me@box")
+  #expect(data.limits.map(\.percent) == [9])
+  let copied = FileManager.default.enumerator(atPath: mirror.path)?.allObjects as? [String] ?? []
+  #expect(!copied.contains { $0.hasSuffix("notes.txt") || $0.hasSuffix("other.json") })
+
+  // A log removed there is removed from the copy.
+  try FileManager.default.removeItem(at: projects.appending(path: "a.jsonl"))
+  try await remote.sync(to: mirror, ssh: ssh.path)
+  #expect(await store.load(remote: remote, mirror: mirror).requests.isEmpty)
+}

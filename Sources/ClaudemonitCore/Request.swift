@@ -17,6 +17,8 @@ public struct Request: Equatable, Sendable {
   public var session = ""
   /// Where Claude Code was running.
   public var app = "Unknown"
+  /// The SSH host it ran on, or "This Mac".
+  public var machine = "This Mac"
 
   public init(id: String, date: Date, model: String, tokens: TokenUsage) {
     self.id = id
